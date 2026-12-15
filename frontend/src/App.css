@@ -2,7 +2,7 @@
   display: flex;
   background-color: rgb(35, 63, 46);
   color: #fffbef;
-  font: bold 26px / 1 Georgia, serif;
+  font: bold 26px / 1 sans-serif;
   height: 100px;
   justify-content: space-between;
   align-items: center;
@@ -27,4 +27,122 @@
     font-weight: 600;
     cursor: pointer;
 
+}
+
+.heading {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+
+    color: #34372d;
+    font: 400 14px / 1.35 system-ui, sans-serif;
+
+    justify-content: space-between;
+    margin-bottom: 10px;
+}
+
+
+.garden {
+    padding: 12px;
+    border: 1px solid #c7c9bd;
+    border-radius: 6px;
+    background: #f3f1ea;;
+    
+}
+
+.plots {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    padding: 20px;
+}
+
+.plot {
+    display: grid;
+    cursor: pointer;
+    min-height: 120px;
+
+    border-radius: 3px;
+
+    border: 1px dashed #93968a;
+    background: repeating-linear-gradient(45deg, #e1e0d9 0 6px, #efeee8 6px 12px);
+}
+
+
+.plot-locked {
+    display: grid;
+    border-style: dashed;
+    background-color: #aeb8a4;
+    border-color: black;
+}
+
+.main {
+    display: grid;
+    grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+    margin-inline: 8px;
+}
+
+.tile {
+    display: grid;
+    color: #34372d;
+    font: 400 20px / 1.35 system-ui, sans-serif;
+    align-content: start;
+    gap: 6px;
+    min-width: 0;
+    text-align: center;
+}
+
+.seed-catalog li{
+    font: 400 20px / 1.35 system-ui, sans-serif;
+    color: #34372d;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+    padding: 6px 8px;
+    border-bottom: 1px solid #ded8c4;
+}
+
+.seed-catalog li:first-child {
+    border-radius: 3px;
+    background: #e2e8d9;
+}
+
+.seed-catalog {
+    padding: 12px;
+    border: 1px solid #ded8c4;
+    border-radius: 6px;
+    background: #f7f1df;
+}
+
+.seed-catalog ul {
+    list-style: none;
+    padding: 0;
+    margin: 8px 0 0;
+}
+
+.seed-catalog h3 {
+    font: bold 26px / 1 sans-serif;
+    color: #34372d;
+ }
+
+.secondary {
+    color: #34372d;
+    font: 20px / 1 sans-serif;
+ }
+
+.heading h2 {
+    margin: 0;
+    font-size: 32px;
+}
+
+.status{
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 12px;
 }
