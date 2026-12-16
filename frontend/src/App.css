@@ -29,6 +29,18 @@
 
 }
 
+.cancel {
+    background-color: #fffbef;
+    color: #233d2e;
+    padding: 8px 16px;
+    border: 1px solid #aeb8a4;
+    border-radius: 8px;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+
+}
+
 .heading {
     display: flex;
     align-items: center;

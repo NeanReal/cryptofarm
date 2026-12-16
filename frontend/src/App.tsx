@@ -26,15 +26,20 @@ export default function App() {
                     <section className="farm">
                         <div className="heading">
                             <h2>Моя ферма</h2>
-                            <span className="secondary">0 из 6 полей открыто</span>
+                            <span className="secondary">1 из 6 полей открыто</span>
                         </div>
                         <div className="garden">
                                 <div className="plots">
                                     <div className="tile">
                                         <span>Поле 1</span>
-                                        <button className="plot" onClick={() => seedDialogRef.current?.showModal()}> </button>
-                                        <span>Закрыто</span>
-                                        <span className="secondary">Открыть за $SEED</span>
+                                        <button
+                                            className="plot"
+                                            type="button"
+                                            onClick={() => seedDialogRef.current?.showModal()}
+                                        >
+                                            Посадить
+                                        </button>
+                                        <span>Свободно</span>
                                     </div>
                                     <div className="tile">
                                         <span>Поле 2</span>
@@ -101,9 +106,15 @@ export default function App() {
                                 <span>Открыть</span>
                             </li>
                         </ul>
+                        <button
+                            className="cancel"
+                            type="button"
+                            onClick={() => seedDialogRef.current?.close()}
+                        >
+                            Отмена
+                        </button>
                     </aside>
                 </dialog>
-                
             </>
     )
 }
