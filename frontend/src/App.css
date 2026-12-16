@@ -61,7 +61,7 @@
 .plot {
     display: grid;
     cursor: pointer;
-    min-height: 120px;
+    min-height: 180px;
 
     border-radius: 3px;
 
@@ -79,7 +79,6 @@
 
 .main {
     display: grid;
-    grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
     gap: 16px;
     align-items: start;
     margin-inline: 8px;

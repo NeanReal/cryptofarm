@@ -1,7 +1,11 @@
 import './App.css'
 import logo from './assets/logo.png'
+import { useRef } from 'react'
 
 export default function App() {
+
+    const seedDialogRef = useRef<HTMLDialogElement>(null)
+
     return (
             <>
                 <header className="header">
@@ -28,7 +32,7 @@ export default function App() {
                                 <div className="plots">
                                     <div className="tile">
                                         <span>Поле 1</span>
-                                        <button className="plot"> </button>
+                                        <button className="plot" onClick={() => seedDialogRef.current?.showModal()}> </button>
                                         <span>Закрыто</span>
                                         <span className="secondary">Открыть за $SEED</span>
                                     </div>
@@ -66,6 +70,8 @@ export default function App() {
                                 </div>
                         </div>
                     </section>
+                </div>
+                <dialog ref={seedDialogRef}>
                     <aside className="seed-catalog">
                         <h3>Семена</h3>
                         <p className="secondary">Выбор культуры для посадки</p>
@@ -96,7 +102,7 @@ export default function App() {
                             </li>
                         </ul>
                     </aside>
-                </div>
+                </dialog>
                 
             </>
     )
