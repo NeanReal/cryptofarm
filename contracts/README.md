@@ -1,3 +1,10 @@
+# Запуск
+
+`anvil` - запуск блокчейна локально
+Запуск деплоя:
+`cd contracts` - переход в папку со смарт-контрактами
+`PATH="$HOME/.foundry/bin:$PATH" forge script script/Deploy.s.sol:Deploy --rpc-url http://127.0.0.1:8545 --private-key 0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80 --broadcast` - выполнение деплоя под готовым нулевым аккаунтом от Anvil
+
 ## Foundry
 
 **Foundry is a blazing fast, portable and modular toolkit for Ethereum application development written in Rust.**
