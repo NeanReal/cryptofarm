@@ -3,7 +3,7 @@ pragma solidity ^0.8.39;
 contract Farm {
     uint256 public constant MAX_UNLOCKED_FIELDS = 10;
     uint256 public constant START_BALANCE = 200;
-    uint256 public constant SPOIL_TIME = 10;
+    uint256 public constant SPOIL_TIME = 30;
     uint256 public constant START_UNLOCKED_FIELDS = 2;
     uint256 public constant FIELD_BASE_COST = 150;
 
