@@ -67,6 +67,9 @@ classDiagram
         +isMember
         -playerMap
         +start()
+        +deposit()
+        +withdraw(amount)
+        +fund()
         +plant(fieldIndex, seedId)
         +harvest(fieldIndex)
         +buyField()
@@ -75,6 +78,7 @@ classDiagram
         +setMember(user, value)
         +fieldPrice(unlockedFields)
         +getPlayer(player)
+        +getBalance(player)
     }
     class Seed {
         +uint256 unlockPrice
@@ -98,55 +102,60 @@ classDiagram
 ```
 
 - `playerMap` — приватный mapping `address => Player`, читается через `getPlayer`.
-- `isMember` — вайтлист игроков.
+- `isMember` — вайтлист игроков: любой адрес попадает в него через `start()`, админ может менять вручную через `setMember`.
 - `unlockedSeeds[player][seedId]` — открытые игроку семена.
 - `admin` — админ контракта (после деплоя это аккаунт #0 Anvil).
 
 ### Константы
 
-- `MAX_UNLOCKED_FIELDS = 10`
-- `START_BALANCE = 200`
-- `SPOIL_TIME = 30` (секунд)
+- `CENT = 6440000000000 wei` — примерно 1 цент при ETH = $1552.
+- `START_FEE = 1000 * CENT` — плата за вход, около $10.
+- `START_BALANCE = 200 * CENT` — стартовый баланс, около $2.
+- `SPOIL_TIME = 3600` (секунд)
 - `START_UNLOCKED_FIELDS = 2`
-- `FIELD_BASE_COST = 150`
+- `MAX_UNLOCKED_FIELDS = 10`
+- `FIELD_BASE_COST = 50 * CENT` — цена первого дополнительного поля, около $0.50.
 
 ### Семена
 
-Задаются в конструкторе:
+Задаются в конструкторе, цены — в `CENT`:
 
 | id | Название | unlockPrice | plantCost | growTime (сек) |
 |---|---|---|---|---|
-| 0 | Пшеница | 0 | 20 | 20 |
-| 1 | Морковь | 100 | 50 | 60 |
-| 2 | Свёкла | 1000 | 100 | 100 |
-| 3 | Кукуруза | 10000 | 1000 | 600 |
+| 0 | Пшеница | 0 | 10 | 3600 |
+| 1 | Морковь | 50 | 30 | 14400 |
+| 2 | Свёкла | 150 | 80 | 43200 |
+| 3 | Кукуруза | 400 | 200 | 86400 |
 
 ### Модификаторы доступа
 
 - `onlyAdmin` — только `admin`.
-- `onlyMember` — только адрес из `isMember`.
-- `onlyStartedGame` — адрес из `isMember` и у него `gameStarted == true`.
+- `onlyStartedGameWithMembership` — адрес из `isMember` и у него `gameStarted == true`.
 
 ### Функции
 
 - `transferAdmin(newOwner)` — только админ, меняет `admin` (нельзя нулевой адрес). Событие `OwnershipTransferred`.
 - `setMember(user, value)` — только админ, добавляет/удаляет адрес из вайтлиста. Событие `MembershipChanged`.
-- `start()` — только для адреса из вайтлиста. Ставит `gameStarted = true`, `balance = 200`, `unlockedFields = 2`, открывает семя 0. Повторно вызвать нельзя. Событие `GameStarted`.
+- `start()` — payable, доступна любому адресу, требует ровно `START_FEE`. Добавляет адрес в `isMember`, ставит `gameStarted = true`, `balance = START_BALANCE`, `unlockedFields = START_UNLOCKED_FIELDS`, открывает семя 0. Повторно вызвать нельзя. События `MembershipChanged`, `GameStarted`.
+- `deposit()` — только после старта игры, payable, требует `msg.value > 0`. Увеличивает баланс. Событие `Deposited`.
+- `withdraw(amount)` — только после старта игры. Проверяет, что `amount > 0`, `amount <= balance` и в контракте хватает ETH. Списывает баланс и отправляет ETH. Событие `Withdrawn`.
+- `fund()` — только админ, payable, пополняет контракт. Событие `Funded`.
 - `plant(fieldIndex, seedId)` — только после старта игры. Проверяет, что семя существует, поле открыто, семя открыто, поле свободно и хватает баланса. Списывает `plantCost`, записывает `seedId`, `isPlanted = true`, `plantTime = block.timestamp`. Событие `Planted`.
-- `harvest(fieldIndex)` — только после старта игры. Собрать можно, когда прошло `growTime` с момента посадки. Если уложиться в `SPOIL_TIME` после созревания, начисляется `plantCost * (110..150)%` (прибыль 10–50%), иначе награда 0. Поле очищается. Событие `Harvest`.
+- `harvest(fieldIndex)` — только после старта игры. Собрать можно, когда прошло `growTime` с момента посадки. Если уложиться в `SPOIL_TIME` после созревания, начисляется `plantCost * (105-110)%` (прибыль 5–10%), иначе награда 0. Поле очищается. Событие `Harvest`.
 - `buyField()` — только после старта игры. Цена следующего поля `fieldPrice(unlockedFields)`, списывает баланс и увеличивает `unlockedFields` на 1. Событие `FieldUnlocked`.
 - `unlockSeed(seedId)` — только после старта игры. Проверяет, что семя существует, ещё не открыто и хватает баланса. Списывает `unlockPrice`, открывает семя. Событие `SeedUnlocked`.
-- `fieldPrice(unlockedFields)` — цена поля: `150 * 1.5^(unlockedFields - 2)`.
+- `fieldPrice(unlockedFields)` — цена поля: `50 * CENT * 1.5^(unlockedFields - 2)`.
 - `getPlayer(player)` — возвращает структуру `Player`.
+- `getBalance(player)` — возвращает внутренний баланс игрока.
 
 Награда в `harvest` считается псевдослучайно:
-`keccak256(block.prevrandao, block.timestamp, msg.sender) % 41 + 110` (от 110 до 150).
+`keccak256(block.prevrandao, block.timestamp, msg.sender) % 6 + 105` (от 105 до 110).
 
 Жизненный цикл поля: свободно -> посажено (растёт `growTime`) -> созрело (окно сбора `SPOIL_TIME`) -> собрано или увяло (награда 0).
 
 ### Скрипт деплоя
 
-`script/Deploy.s.sol` деплоит `Farm` и добавляет в вайтлист аккаунты Anvil #1–#5.
+`script/Deploy.s.sol` деплоит `Farm`. Вайтлист не заполняется — игроки добавляются сами через `start()`.
 
 ## Сборка, тесты и запуск
 
@@ -185,10 +194,10 @@ forge script script/Deploy.s.sol:Deploy --rpc-url http://127.0.0.1:8545 --privat
 
 ```bash
 cast call 0x5FbDB2315678afecb367f032d93F642f64180aa3 "admin()(address)" --rpc-url http://127.0.0.1:8545
-cast call 0x5FbDB2315678afecb367f032d93F642f64180aa3 "isMember(address)(bool)" 0x70997970C51812dc3A010C7d01b50e0d17dc79C8 --rpc-url http://127.0.0.1:8545
+cast call 0x5FbDB2315678afecb367f032d93F642f64180aa3 "START_FEE()(uint256)" --rpc-url http://127.0.0.1:8545
 ```
 
-`admin` должен быть `0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266`, `isMember` для аккаунта #1 — `true`.
+`admin` должен быть `0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266`, `START_FEE` — `6440000000000000`.
 
 5. Остановить Anvil: `Ctrl+C`. После перезапуска состояние сбрасывается, контракт нужно деплоить заново.
 
