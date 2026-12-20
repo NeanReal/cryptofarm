@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.39;
 contract Farm {
-    uint256 public constant MAX_UNLOCKED_FIELDS = 10;
-    uint256 public constant START_BALANCE = 200;
+    uint256 public constant WEI = 1 wei;
+    uint256 public constant START_FEE = 200 * WEI;
+    uint256 public constant START_BALANCE = 200 * WEI;
     uint256 public constant SPOIL_TIME = 30;
     uint256 public constant START_UNLOCKED_FIELDS = 2;
-    uint256 public constant FIELD_BASE_COST = 150;
+    uint256 public constant MAX_UNLOCKED_FIELDS = 10;
+    uint256 public constant FIELD_BASE_COST = 150 * WEI;
 
     struct Seed {
         uint256 unlockPrice;
@@ -59,20 +61,26 @@ contract Farm {
         uint256 unlockedFields,
         uint256 price
     );
+    event Deposited(
+        address indexed player,
+        uint256 depositAmount,
+        uint256 newBalance
+    );
+    event Withdrawn(
+        address indexed player,
+        uint256 withdrawAmount,
+        uint256 newBalance
+    );
+    event Funded(address indexed player, uint256 amount, uint256 newBalance);
     event SeedUnlocked(address indexed player, uint256 seedId, uint256 price);
-    event GameStarted(address indexed player);
+    event GameStarted(address indexed player, uint256 feeAmount);
 
     modifier onlyAdmin() {
         require(msg.sender == admin, "Only admin");
         _;
     }
 
-    modifier onlyMember() {
-        require(isMember[msg.sender], "You are not in whitelist");
-        _;
-    }
-
-    modifier onlyStartedGame() {
+    modifier onlyStartedGameWithMembership() {
         require(isMember[msg.sender], "You are not in whitelist");
         require(
             playerMap[msg.sender].gameStarted,
@@ -84,10 +92,10 @@ contract Farm {
     constructor() {
         admin = msg.sender;
 
-        seeds.push(Seed(0, 20, 20));
-        seeds.push(Seed(100, 50, 60));
-        seeds.push(Seed(1000, 100, 100));
-        seeds.push(Seed(10000, 1000, 600));
+        seeds.push(Seed(0 * WEI, 20 * WEI, 20));
+        seeds.push(Seed(100 * WEI, 50 * WEI, 60));
+        seeds.push(Seed(1000 * WEI, 100 * WEI, 100));
+        seeds.push(Seed(10000 * WEI, 1000 * WEI, 600));
     }
 
     function transferAdmin(address newOwner) external onlyAdmin {
@@ -105,22 +113,60 @@ contract Farm {
         emit MembershipChanged(msg.sender, user, isMember[user]);
     }
 
-    function start() external onlyMember {
+    function start() external payable {
         Player storage p = playerMap[msg.sender];
 
         require(!p.gameStarted, "Game already started for this Player");
+        require(msg.value == START_FEE, "Incorrect START_FEE amount");
+
+        isMember[msg.sender] = true;
         p.gameStarted = true;
         p.balance = START_BALANCE;
         p.unlockedFields = START_UNLOCKED_FIELDS;
         unlockedSeeds[msg.sender][0] = true;
 
-        emit GameStarted(msg.sender);
+        emit MembershipChanged(admin, msg.sender, isMember[msg.sender]);
+        emit GameStarted(msg.sender, msg.value);
+    }
+
+    function deposit() external payable onlyStartedGameWithMembership {
+        require(msg.value > 0, "Deposit amount must be > 0");
+
+        Player storage p = playerMap[msg.sender];
+        p.balance += msg.value;
+
+        emit Deposited(msg.sender, msg.value, p.balance);
+    }
+
+    function withdraw(
+        uint256 amount
+    ) external payable onlyStartedGameWithMembership {
+        Player storage p = playerMap[msg.sender];
+
+        require(amount > 0, "Withdraw amount must be > 0");
+        require(amount <= p.balance, "Withdraw amount must be <= your balance");
+        require(
+            address(this).balance >= amount,
+            "Our contract has no money for withdraw"
+        );
+
+        p.balance -= amount;
+        (bool success, ) = payable(msg.sender).call{value: amount}("");
+        require(success, "ETH transfer failed");
+
+        emit Withdrawn(msg.sender, amount, p.balance);
+    }
+
+    function fund() external payable onlyAdmin {
+        require(msg.value > 0, "Amount must be > 0");
+
+        emit Funded(msg.sender, msg.value, address(this).balance);
     }
 
     function plant(
         uint256 fieldIndex,
         uint256 seedId
-    ) external onlyStartedGame {
+    ) external onlyStartedGameWithMembership {
         Player storage p = playerMap[msg.sender];
 
         require(seedId < seeds.length, "This seed does not exist");
@@ -141,7 +187,9 @@ contract Farm {
         emit Planted(msg.sender, fieldIndex, seedId, f.plantTime);
     }
 
-    function harvest(uint256 fieldIndex) external onlyStartedGame {
+    function harvest(
+        uint256 fieldIndex
+    ) external onlyStartedGameWithMembership {
         Player storage p = playerMap[msg.sender];
 
         require(fieldIndex < p.unlockedFields, "This field is locked");
@@ -182,7 +230,7 @@ contract Farm {
         emit Harvest(msg.sender, fieldIndex, harvestedSeedId, reward);
     }
 
-    function buyField() external onlyStartedGame {
+    function buyField() external onlyStartedGameWithMembership {
         Player storage p = playerMap[msg.sender];
         require(
             p.unlockedFields < MAX_UNLOCKED_FIELDS,
@@ -197,7 +245,7 @@ contract Farm {
         emit FieldUnlocked(msg.sender, p.unlockedFields, price);
     }
 
-    function unlockSeed(uint256 seedId) external onlyStartedGame {
+    function unlockSeed(uint256 seedId) external onlyStartedGameWithMembership {
         Player storage p = playerMap[msg.sender];
         require(seedId < seeds.length, "This seed does not exist");
         require(
@@ -242,5 +290,11 @@ contract Farm {
 
     function getPlayer(address player) external view returns (Player memory) {
         return playerMap[player];
+    }
+
+    function getBalance(
+        address player
+    ) external view returns (uint256 balance) {
+        return playerMap[player].balance;
     }
 }
