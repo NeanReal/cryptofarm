@@ -15,8 +15,6 @@ contract Deploy is Script {
         farm.setMember(0x90F79bf6EB2c4f870365E785982E1f101E93b906, true);
         farm.setMember(0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65, true);
         farm.setMember(0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc, true);
-        farm.setMember(0xE47Bbe2a45318b9A92ca85149B5E25daE3abd6fE, true);
-
 
         console.log("Deployed at: ", address(farm));
         vm.stopBroadcast();
