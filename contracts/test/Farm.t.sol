@@ -7,11 +7,15 @@ contract FarmTest is Test {
     Farm farm;
     address alice;
     address bob;
+    uint256 fee;
+    uint256 cent;
 
     function setUp() public {
         farm = new Farm();
         alice = makeAddr("alice");
         bob = makeAddr("bob");
+        fee = farm.START_FEE();
+        cent = farm.CENT();
     }
 
     function test_transferAdmin() public {
@@ -40,10 +44,11 @@ contract FarmTest is Test {
     }
 
     function test_start() public {
-        farm.setMember(alice, true);
+        vm.deal(alice, fee);
         vm.prank(alice);
-        farm.start();
+        farm.start{value: fee}();
 
+        assertTrue(farm.isMember(alice));
         Farm.Player memory p = farm.getPlayer(alice);
         assertTrue(p.gameStarted);
         assertEq(p.balance, farm.START_BALANCE());
@@ -52,126 +57,122 @@ contract FarmTest is Test {
     }
 
     function testRevert_start() public {
-        vm.prank(bob);
+        vm.deal(alice, fee);
+        vm.prank(alice);
         vm.expectRevert();
-        farm.start();
+        farm.start{value: 100}();
     }
 
     function test_plant() public {
-        farm.setMember(alice, true);
+        vm.deal(alice, fee);
         vm.prank(alice);
-        farm.start();
-
+        farm.start{value: fee}();
         vm.prank(alice);
         farm.plant(0, 0);
         Farm.Player memory p = farm.getPlayer(alice);
-        assertEq(p.balance, 180);
+        assertEq(p.balance, 190 * cent);
         assertTrue(p.fields[0].isPlanted);
         assertEq(p.fields[0].seedId, 0);
         assertEq(p.fields[0].plantTime, block.timestamp);
     }
 
     function testRevert_plant_gameNotStarted() public {
-        farm.setMember(alice, false);
         vm.prank(alice);
         vm.expectRevert();
         farm.plant(0, 0);
     }
 
     function testRevert_plant_seedDoesNotExist() public {
-        farm.setMember(alice, true);
+        vm.deal(alice, fee);
         vm.startPrank(alice);
-        farm.start();
+        farm.start{value: fee}();
         vm.expectRevert();
         farm.plant(0,6);
     }
 
     function testRevert_plant_fieldIsLocked() public {
-        farm.setMember(alice, true);
+        vm.deal(alice, fee);
         vm.startPrank(alice);
-        farm.start();
+        farm.start{value: fee}();
         vm.expectRevert();
         farm.plant(2,0);
     }
 
     function testRevert_plant_seedIsLocked() public {
-        farm.setMember(alice, true);
+        vm.deal(alice, fee);
         vm.startPrank(alice);
-        farm.start();
+        farm.start{value: fee}();
         vm.expectRevert();
         farm.plant(0, 1);
     }
 
     function testRevert_plant_FieldIsOccupied() public {
-        farm.setMember(alice, true);
+        vm.deal(alice, fee);
         vm.startPrank(alice);
-        farm.start();
+        farm.start{value: fee}();
         farm.plant(0, 0);
         vm.expectRevert();
         farm.plant(0, 0);
     }
 
     function testRevert_plant_BalanceIsTooLow() public {
-        farm.setMember(alice, true);
+        vm.deal(alice, fee);
         vm.startPrank(alice);
-        farm.start();
-        farm.buyField();
-        farm.plant(0, 0);
-        farm.plant(1, 0);
+        farm.start{value: fee}();
+        farm.unlockSeed(2);
         vm.expectRevert();
-        farm.plant(2, 0);
+        farm.plant(0, 2);
     }
 
     function test_harvest() public {
-        farm.setMember(alice, true);
+        vm.deal(alice, fee);
         vm.startPrank(alice);
-        farm.start();
+        farm.start{value: fee}();
         farm.plant(0, 0);
-        vm.warp(block.timestamp + 20);
+        vm.warp(block.timestamp + 3600);
         farm.harvest(0);
         vm.stopPrank();
         
         Farm.Player memory p = farm.getPlayer(alice);
         assertFalse(p.fields[0].isPlanted);
         assertEq(p.fields[0].plantTime, 0);
-        assertGe(p.balance, 180 + 22);
-        assertLe(p.balance, 180 + 30);
+        assertGe(p.balance, (190 + 10) * cent);
+        assertLe(p.balance, (190 + 11) * cent);
     }
-
     function testRevert_harvest_fieldIsLocked() public {
-        farm.setMember(alice, true);
+        vm.deal(alice, fee);
         vm.startPrank(alice);
-        farm.start();
+        farm.start{value: fee}();
         vm.expectRevert();
         farm.harvest(2);
     }
 
     function testRevert_harvest_fieldIsEmpty() public {
-        farm.setMember(alice, true);
+        vm.deal(alice, fee);
         vm.startPrank(alice);
-        farm.start();
+        farm.start{value: fee}();
         vm.expectRevert();
         farm.harvest(0);
     }
 
     function testRevert_harvest_harvestIsNotReadyYet() public {
-        farm.setMember(alice, true);
+        vm.deal(alice, fee);
         vm.startPrank(alice);
-        farm.start();
+        farm.start{value: fee}();
         farm.plant(0,0);
         vm.expectRevert();
         farm.harvest(0);
     }
     
     function test_buyField() public {
-        farm.setMember(alice, true);
+        vm.deal(alice, fee);
         vm.startPrank(alice);
-        farm.start();
+        farm.start{value: fee}();
         farm.buyField();
 
         Farm.Player memory p = farm.getPlayer(alice);
         assertEq(p.unlockedFields, 3);
-        assertEq(p.balance, 50);
+        assertEq(p.balance, 150 * cent);
     }
 
     function testRevert_buyField_gameNotStarted() public {
@@ -182,9 +183,10 @@ contract FarmTest is Test {
     }
 
     function testRevert_buyField_balanceIsTooLow() public {
-        farm.setMember(alice, true);
+        vm.deal(alice, fee);
         vm.startPrank(alice);
-        farm.start();
+        farm.start{value: fee}();
+        farm.buyField();
         farm.buyField();
         vm.expectRevert();
         farm.buyField();
@@ -195,10 +197,11 @@ contract FarmTest is Test {
     }
 
     function test_unlockSeed() public {
-        farm.setMember(alice, true);
+        vm.deal(alice, fee);
         vm.startPrank(alice);
-        farm.start();
+        farm.start{value: fee}();
         farm.unlockSeed(1);
+        assertTrue(farm.unlockedSeeds(alice, 1));
     }
 
     function testRevert_unlockSeed_gameNotStarted() public {
@@ -209,26 +212,77 @@ contract FarmTest is Test {
     }
 
     function testRevert_unlockSeed_seedDoesNotExist() public {
-        farm.setMember(alice, true);
+        vm.deal(alice, fee);
         vm.startPrank(alice);
-        farm.start();
+        farm.start{value: fee}();
         vm.expectRevert();
         farm.unlockSeed(6);
     }
 
     function testRevert_unlockSeed_haveThisSeed() public {
-        farm.setMember(alice, true);
+        vm.deal(alice, fee);
         vm.startPrank(alice);
-        farm.start();
+        farm.start{value: fee}();
         vm.expectRevert();
         farm.unlockSeed(0);
     }
 
     function testRevert_unlockSeed_balanceItTooLow() public {
-        farm.setMember(alice, true);
+        vm.deal(alice, fee);
         vm.startPrank(alice);
-        farm.start();
+        farm.start{value: fee}();
         vm.expectRevert();
-        farm.unlockSeed(2);
+        farm.unlockSeed(3);
+    }
+
+    function test_deposit() public {
+        vm.deal(alice, fee);
+        vm.startPrank(alice);
+        farm.start{value: fee}();
+        vm.deal(alice, 200 * cent);
+        farm.deposit{value: 200 * cent}();
+        assertEq(farm.getBalance(alice), 400 * cent);
+    }
+
+    function testRevert_deposit_depositAmount() public {
+        vm.deal(alice, fee);
+        vm.startPrank(alice);
+        farm.start{value: fee}();
+        vm.expectRevert();
+        farm.deposit{value: 1 * cent}();
+    }
+
+    function test_withdraw() public {
+        vm.deal(alice, fee);
+        vm.startPrank(alice);
+        farm.start{value: fee}();
+        farm.withdraw(150 * cent);
+        assertEq(farm.getBalance(alice),  50 * cent);
+    }
+
+    function testRevert_withdraw_withdrawAmountMustBeGreaterThan0() public {
+        vm.deal(alice, fee);
+        vm.startPrank(alice);
+        farm.start{value: fee}();
+        vm.expectRevert();
+        farm.withdraw(0 * cent);
+    }
+
+    function testRevert_withdraw_withdrawAmountMustBeLessThanYourBalance() public {
+        vm.deal(alice, fee);
+        vm.startPrank(alice);
+        farm.start{value: fee}();
+        vm.expectRevert();
+        farm.withdraw(201 * cent);
+    }
+
+    function test_fund() public {
+        farm.fund{value: 1000 * cent}();
+        assertEq(address(farm).balance, 1000 * cent);
+    }
+
+    function testRevert_fund_amountMustBeGreaterThan0() public {
+        vm.expectRevert();
+        farm.fund{value: 0}();
     }
 }
