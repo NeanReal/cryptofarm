@@ -5,6 +5,7 @@ contract Farm {
     uint256 public constant START_FEE = 1000 * CENT;
     uint256 public constant START_BALANCE = 200 * CENT;
     uint256 public constant SPOIL_TIME = 3600;
+    uint256 public constant BURN_CHANCE_PERCENT = 10;
     uint256 public constant START_UNLOCKED_FIELDS = 2;
     uint256 public constant MAX_UNLOCKED_FIELDS = 10;
     uint256 public constant FIELD_BASE_COST = 50 * CENT;
@@ -19,6 +20,8 @@ contract Farm {
         uint256 seedId;
         bool isPlanted;
         uint256 plantTime;
+        bool burned;
+        uint256 rewardMult;
     }
 
     struct Player {
@@ -45,6 +48,7 @@ contract Farm {
         address indexed player,
         uint256 fieldIndex,
         uint256 seedId,
+        bool burned,
         uint256 reward
     );
     event MembershipChanged(
@@ -180,6 +184,35 @@ contract Farm {
         require(p.balance >= seeds[seedId].plantCost, "Balance is too low");
 
         p.balance -= s.plantCost;
+        // при деплое в рил проекты нужно будет юзать оракул без псевдорандома
+        uint256 burn = uint256(
+            keccak256(
+                abi.encodePacked(
+                    block.prevrandao,
+                    block.timestamp,
+                    msg.sender,
+                    fieldIndex,
+                    seedId,
+                    "burn"
+                )
+            )
+        );
+        // при деплое в рил проекты нужно будет юзать оракул без псевдорандома
+        uint256 reward = uint256(
+            keccak256(
+                abi.encodePacked(
+                    block.prevrandao,
+                    block.timestamp,
+                    msg.sender,
+                    fieldIndex,
+                    seedId,
+                    "reward"
+                )
+            )
+        );
+        f.burned = burn % 100 < BURN_CHANCE_PERCENT;
+        f.rewardMult = 105 + (reward % 6);
+
         f.seedId = seedId;
         f.isPlanted = true;
         f.plantTime = block.timestamp;
@@ -204,29 +237,21 @@ contract Farm {
 
         require(block.timestamp >= completeAt, "Harvest is not ready yet");
 
+        bool burned = f.burned;
         uint256 reward = 0;
 
-        if (block.timestamp < spoilAt) {
-            // при деплое в рил проекты нужно будет юзать оракул без псевдорандома
-            uint256 h = uint256(
-                keccak256(
-                    abi.encodePacked(
-                        block.prevrandao,
-                        block.timestamp,
-                        msg.sender
-                    )
-                )
-            );
-            uint256 mult = (h % 6) + 105;
-            reward = (s.plantCost * mult) / 100;
+        if (block.timestamp < spoilAt && f.burned == false) {
+            reward = (s.plantCost * f.rewardMult) / 100;
         }
 
         f.isPlanted = false;
         f.plantTime = 0;
         f.seedId = 0;
+        f.burned = false;
+        f.rewardMult = 0;
         p.balance += reward;
 
-        emit Harvest(msg.sender, fieldIndex, harvestedSeedId, reward);
+        emit Harvest(msg.sender, fieldIndex, harvestedSeedId, burned, reward);
     }
 
     function buyField() external onlyStartedGameWithMembership {
