@@ -16,12 +16,89 @@ export default function App() {
     const [walletError, setWalletError] = useState('')
     const [isHarvesting, setIsHarvesting] = useState(false)
     const [spoilMs, setSpoilMs] = useState(0)
+    const [isBuyingField, setIsBuyingField] = useState(false)
+    const [seedCatalog, setSeedCatalog] = useState<FarmSeed[]>([])
+    const [unlockingSeedId, setUnlockingSeedId] = useState<number | null>(null)
+    const [seedError, setSeedError] = useState('')
+    const [selectedSeedId, setSelectedSeedId] = useState(0)
+    const selectedSeed = seedCatalog.find(seed => seed.id === selectedSeedId)
     const seedImages = [seed_wheat, seed_carrot, seed_beet, seed_corn]
 
     type FarmField = {
         seedId: bigint
         isPlanted: boolean
         plantTime: bigint
+    }
+
+    const seedNames = ['Пшеница', 'Морковь', 'Свёкла', 'Кукуруза']
+
+    type FarmSeed = {
+        id: number
+        name: string
+        plantCost: bigint
+        unlockPrice: bigint
+        growTime: bigint
+        isUnlocked: boolean
+    }
+
+    async function toUnlockSeed(seed: FarmSeed) {
+        const farm = farmRef.current
+        if (!farm || !walletAddress || unlockingSeedId !== null) return
+
+        if (balance < seed.unlockPrice) {
+            setSeedError('Не хватает $SEED для открытия семян')
+            return
+        }
+
+        setSeedError('')
+        setUnlockingSeedId(seed.id)
+
+        try {
+            const transaction = await farm.unlockSeed(seed.id)
+            await transaction.wait()
+
+            const player = await farm.getPlayer(walletAddress)
+            const isUnlocked = await farm.unlockedSeeds(walletAddress, seed.id)
+
+            setBalance(player.balance)
+            setSeedCatalog(current => current.map(item =>
+                item.id === seed.id ? { ...item, isUnlocked } : item
+            ))
+        } catch {
+            setSeedError('Не удалось открыть семена')
+        } finally {
+            setUnlockingSeedId(null)
+        }
+    }
+
+    async function toBuyField() {
+        const farm = farmRef.current
+        if (!farm || !walletAddress || isBuyingField) return
+
+        if (balance < nextFieldPrice) {
+            setWalletError('Не хватает $SEED для открытия поля')
+            return
+        }
+
+        setWalletError('')
+        setIsBuyingField(true)
+
+        try {
+            const transaction = await farm.buyField()
+            await transaction.wait()
+
+            const player = await farm.getPlayer(walletAddress)
+            const price = await farm.fieldPrice(player.unlockedFields)
+
+            setBalance(player.balance)
+            setUnlockedFields(Number(player.unlockedFields))
+            setNextFieldPrice(price)
+            updateFields(player.fields)
+        } catch {
+            setWalletError('Не удалось открыть поле')
+        } finally {
+            setIsBuyingField(false)
+        }
     }
 
     async function toPlant() {
@@ -36,10 +113,10 @@ export default function App() {
         setWalletError('')
 
         try {
-            if (selectedBedId === null) return
+            if (selectedBedId === null || !selectedSeed?.isUnlocked) return
 
             const fieldIndex = selectedBedId - 1
-            const transaction = await farm.plant(fieldIndex, 0)
+            const transaction = await farm.plant(fieldIndex, selectedSeed.id)
             await transaction.wait()
 
             const player = await farm.getPlayer(walletAddress)
@@ -115,9 +192,20 @@ export default function App() {
             setBalance(player.balance)
             setUnlockedFields(Number(player.unlockedFields))
 
-            const plant = await farm.seeds(0)
+            const price = await farm.fieldPrice(player.unlockedFields)
+            setNextFieldPrice(price)
 
-            setGrowMs(Number(plant.growTime) * 1000)
+            const catalog = await Promise.all(
+                seedNames.map(async (name, id) => {
+                    const { plantCost, unlockPrice, growTime } = await farm.seeds(id)
+                    const isUnlocked = await farm.unlockedSeeds(address, id)
+
+                    return { id, name, plantCost, unlockPrice, growTime, isUnlocked }
+                }),
+            )
+
+            setSeedCatalog(catalog)
+
             const spoilTime = await farm.SPOIL_TIME()
             setSpoilMs(Number(spoilTime) * 1000)
 
@@ -129,17 +217,13 @@ export default function App() {
         }
     }
 
-
-    /*Мой фронт*/
     const seedDialogRef = useRef<HTMLDialogElement>(null)
     const [selectedBedId, setSelectedBedId] = useState<number | null>(null)
     const [fields, setFields] = useState<FarmField[]>([])
-    // const firstField = fields[0]
-    // const plantedAt = firstField?.isPlanted ? Number(firstField.plantTime) * 1000 : null
-    // const isPlanted = plantedAt !== null
+
     const [now, setNow] = useState(() => Date.now())
     const farmRef = useRef<Contract | null>(null)
-    const [growMs, setGrowMs] = useState(0)
+    const [nextFieldPrice, setNextFieldPrice] = useState(0n)
 
     function updateFields(nextFields: FarmField[]) {
         setFields(nextFields)
@@ -156,13 +240,6 @@ export default function App() {
         return () => window.clearInterval(timer)
     }, [hasPlantedFields])
 
-    // const secondsLeft = plantedAt === null
-    // ? 0
-    // : Math.max(0, Math.ceil((plantedAt + growMs - now) / 1000))
-
-    // const isReady = isPlanted && secondsLeft === 0
-
-    // const isSpoiled = plantedAt !== null && now >= plantedAt + growMs + spoilMs
 
     return (
         <>
@@ -172,7 +249,7 @@ export default function App() {
                     <span>CryptoFarm</span>
                 </div>
                 <div className="status">
-                    <strong>{walletAddress ? balance.toString() : '0'} $SEED</strong>                    {/*Кошель привязал*/}
+                    <strong>{walletAddress ? balance.toString() : '0'} $SEED</strong>
                     <button type="button" className="wallet-button" onClick={connectWallet}>
                         {walletAddress
                             ? `${walletAddress.slice(0, 6)}…${walletAddress.slice(-4)}`
@@ -207,12 +284,26 @@ export default function App() {
                                             <div className='bed bed-locked'>
                                                 <img className="lock-icon" src={lock} alt="Поле закрыто" width={80} height={80} />
                                             </div>
-                                            <span className='unlock-label'>0ткрыть за $SEED</span>
+                                            {walletAddress && fieldIndex === unlockedFields && (
+                                                <button
+                                                    type="button"
+                                                    className="unlock-label"
+                                                    onClick={toBuyField}
+                                                    disabled={isBuyingField}
+                                                >
+                                                    {isBuyingField ? 'Открываем…' : `Открыть за ${nextFieldPrice} $SEED`}
+                                                </button>
+                                            )}
                                         </div>
                                     )
                                 }
                                 const plantedAt = field?.isPlanted ? Number(field.plantTime) * 1000 : null
                                 const isPlanted = plantedAt !== null
+                                const plantedSeed = field?.isPlanted
+                                    ? seedCatalog[Number(field.seedId)]
+                                    : undefined
+                                const growMs = Number(plantedSeed?.growTime ?? 0n) * 1000
+
                                 const secondsLeft = plantedAt === null
                                     ? 0
                                     : Math.max(0, Math.ceil((plantedAt + growMs - now) / 1000))
@@ -260,94 +351,73 @@ export default function App() {
                                             </span>
                                         </button>
                                         <span className="field-status">
-                                            {isSpoiled ? 'Урожай увял' : isReady ? 'Урожай созрел' : isPlanted ? 'Растёт пшеница' : 'Свободно'}
-                                        </span>
+                                            {isSpoiled
+                                                ? 'Урожай увял'
+                                                : isReady
+                                                    ? 'Урожай созрел'
+                                                    : isPlanted
+                                                        ? `Растёт ${plantedSeed?.name.toLowerCase() ?? 'культура'}`
+                                                        : 'Свободно'}                                        </span>
                                     </div>
                                 )
-
                             })}
                         </div>
                     </div>
                 </section>
             </div>
-            
 
+            <dialog className='seed-dialog' ref={seedDialogRef} >
+                <h2 className="seed-title">Что посадить?</h2>
+                <p className="seed-subtitle">Поле {selectedBedId}</p>
+                <aside className="seed-catalog">
+                    <ul>
+                        {seedCatalog.map(seed => (
+                            <li key={seed.id}>
+                                <strong>{seed.name}</strong>
 
-            {/* <div className="field">
-                                <span>Поле 3</span>
-                                <div className="bed bed-locked">
-                                    <img className="lock-icon" src={lock} alt="Поле закрыто" width={80} height={80} />
-                                </div>
-                                <span className="unlock-label">Открыть за $SEED</span>
-                            </div>
-                            <div className="field">
-                                <span>Поле 4</span>
-                                <div className="bed bed-locked">
-                                    <img className="lock-icon" src={lock} alt="Поле закрыто" width={80} height={80} />
-                                </div>
-                                <span className="unlock-label">Открыть за $SEED</span>
-                            </div>
-                            <div className="field">
-                                <span>Поле 5</span>
-                                <div className="bed bed-locked">
-                                    <img className="lock-icon" src={lock} alt="Поле закрыто" width={80} height={80} />
-                                </div>
-                                <span className="unlock-label">Открыть за $SEED</span>
-                            </div>
-                            <div className="field">
-                                <span>Поле 6</span>
-                                <div className="bed bed-locked">
-                                    <img className="lock-icon" src={lock} alt="Поле закрыто" width={80} height={80} />
-                                </div>
-                                <span className="unlock-label">Открыть за $SEED</span> */}
+                                {seed.isUnlocked ? (
+                                    <button
+                                        type="button"
+                                        aria-pressed={selectedSeedId === seed.id}
+                                        onClick={() => setSelectedSeedId(seed.id)}
+                                    >
+                                        {selectedSeedId === seed.id ? 'Выбрано' : 'Выбрать'}
+                                        {' · '}{seed.plantCost.toString()} $SEED
+                                    </button>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        className="unlock-label"
+                                        disabled={unlockingSeedId !== null}
+                                        onClick={() => toUnlockSeed(seed)}
+                                    >
+                                        {unlockingSeedId === seed.id
+                                            ? 'Открываем…'
+                                            : `Открыть за ${seed.unlockPrice} $SEED`}
+                                    </button>
+                                )}
+                            </li>
+                        ))}
+                    </ul>
+                    {seedError && <p role="alert">{seedError}</p>}
+                </aside>
+                <div className="seed-actions">
+                    <button className='to_plant'
+                        disabled={!selectedSeed?.isUnlocked || unlockingSeedId !== null}
+                        type='button'
+                        onClick={toPlant}
+                    >
+                        Посадить</button>
 
-        <dialog className='seed-dialog' ref={seedDialogRef} >
-            <h2 className="seed-title">Что хочешь посадить?</h2>
-            <p className="seed-subtitle">Поле {selectedBedId}</p>
-            <aside className="seed-catalog">
-                <ul>
-                    <li>
-                        <strong>Пшеница</strong>
-                        <span>Выбрано</span>
-                    </li>
-                    <li>
-                        <strong>Морковь</strong>
-                        <span>0ткрыть</span>
-                    </li>
-                    <li>
-                        <strong>Свекла</strong>
-                        <span>0ткрыть</span>
-                    </li>
-                    <li>
-                        <strong>Кукуруза</strong>
-                        <span>0ткрыть</span>
-                    </li>
-                    <li>
-                        <strong>Тыква</strong>
-                        <span>0ткрыть</span>
-                    </li>
-                    <li>
-                        <strong>Ягоды</strong>
-                        <span>0ткрыть</span>
-                    </li>
-                </ul>
-            </aside>
-            <div className="seed-actions">
-                <button className='to_plant'
-                    type='button'
-                    onClick={toPlant}
-                >
-                    Посадить</button>
+                    <button
+                        className="cancel"
+                        type="button"
+                        onClick={() => seedDialogRef.current?.close()}
+                    >
+                        0тмена</button>
 
-                <button
-                    className="cancel"
-                    type="button"
-                    onClick={() => seedDialogRef.current?.close()}
-                >
-                    0тмена</button>
-
-            </div>
-        </dialog>
+                </div>
+            </dialog>
         </>
     )
 }
