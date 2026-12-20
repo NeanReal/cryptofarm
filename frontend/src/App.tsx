@@ -1,6 +1,10 @@
 import './App.css'
 import logo from './assets/logo.png'
 import lock from './assets/lock.png'
+import seed_wheat from './assets/семя_пшеницы.png'
+import seed_carrot from './assets/семя_морковки.png'
+import seed_beet from './assets/семя_свеклы.png'
+import seed_corn from './assets/семя_кукурузы.png'
 import { BrowserProvider, Contract, type Eip1193Provider } from 'ethers'
 import farmAbi from './farmAbi.json'
 import { useRef, useState, useEffect } from 'react'
@@ -12,6 +16,7 @@ export default function App() {
     const [walletError, setWalletError] = useState('')
     const [isHarvesting, setIsHarvesting] = useState(false)
     const [spoilMs, setSpoilMs] = useState(0)
+    const seedImages = [seed_wheat, seed_carrot, seed_beet, seed_corn]
 
     type FarmField = {
         seedId: bigint
@@ -212,6 +217,11 @@ export default function App() {
                                     ? 0
                                     : Math.max(0, Math.ceil((plantedAt + growMs - now) / 1000))
                                 const isReady = isPlanted && secondsLeft === 0
+
+                                const cropImage = isReady
+                                    ? logo
+                                    : field && seedImages[Number(field.seedId)]
+
                                 const isSpoiled = plantedAt !== null && now >= plantedAt + growMs + spoilMs
 
                                 return (
@@ -237,10 +247,10 @@ export default function App() {
                                                 seedDialogRef.current?.showModal()
                                             }}
                                         >
-                                            {isReady && (
+                                            {isPlanted && cropImage && (
                                                 <span className="harvest-row">
                                                     {[1, 2, 3].map(id => (
-                                                        <img key={id} className="harvest" src={logo} alt="" />
+                                                        <img key={id} className="harvest" src={cropImage} alt="" />
                                                     ))}
                                                 </span>
                                             )}
