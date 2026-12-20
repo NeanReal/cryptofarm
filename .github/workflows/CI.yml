@@ -28,6 +28,12 @@ jobs:
       - name: Run tests
         run: forge test
 
+      - name: Check test coverage (>75%)
+        run: |
+          forge coverage --report lcov --no-match-coverage "(script|test)"
+          COVERAGE=$(awk -F: '/^LH:/ {hit+=$2} /^LF:/ {found+=$2} END {if (found>0) printf "%.2f", (hit/found)*100; else print 0}' lcov.info)
+          awk -v cov="$COVERAGE" 'BEGIN {if (cov <= 75) exit 1}'
+
   frontend:
     name: Frontend
     runs-on: ubuntu-latest
