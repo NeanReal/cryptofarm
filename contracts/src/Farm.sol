@@ -138,9 +138,7 @@ contract Farm {
         emit Deposited(msg.sender, msg.value, p.balance);
     }
 
-    function withdraw(
-        uint256 amount
-    ) external payable onlyStartedGameWithMembership {
+    function withdraw(uint256 amount) external onlyStartedGameWithMembership {
         Player storage p = playerMap[msg.sender];
 
         require(amount > 0, "Withdraw amount must be > 0");
