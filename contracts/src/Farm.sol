@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.39;
 contract Farm {
-    uint256 public constant WEI = 1 wei;
-    uint256 public constant START_FEE = 200 * WEI;
-    uint256 public constant START_BALANCE = 200 * WEI;
-    uint256 public constant SPOIL_TIME = 30;
+    uint256 public constant CENT = 6440000000000 wei; //для ETH = $1552 это примерно = 1 центу
+    uint256 public constant START_FEE = 1000 * CENT;
+    uint256 public constant START_BALANCE = 200 * CENT;
+    uint256 public constant SPOIL_TIME = 3600;
     uint256 public constant START_UNLOCKED_FIELDS = 2;
     uint256 public constant MAX_UNLOCKED_FIELDS = 10;
-    uint256 public constant FIELD_BASE_COST = 150 * WEI;
+    uint256 public constant FIELD_BASE_COST = 50 * CENT;
 
     struct Seed {
         uint256 unlockPrice;
@@ -92,24 +92,26 @@ contract Farm {
     constructor() {
         admin = msg.sender;
 
-        seeds.push(Seed(0 * WEI, 20 * WEI, 20));
-        seeds.push(Seed(100 * WEI, 50 * WEI, 60));
-        seeds.push(Seed(1000 * WEI, 100 * WEI, 100));
-        seeds.push(Seed(10000 * WEI, 1000 * WEI, 600));
+        seeds.push(Seed(0 * CENT, 10 * CENT, 3600));
+        seeds.push(Seed(50 * CENT, 30 * CENT, 14400));
+        seeds.push(Seed(150 * CENT, 80 * CENT, 43200));
+        seeds.push(Seed(400 * CENT, 200 * CENT, 86400));
     }
 
     function transferAdmin(address newOwner) external onlyAdmin {
         require(newOwner != address(0), "Zero address");
 
         address oldOwner = admin;
-        // forge-lint: disable-next-line(missing-events-access-control)
         admin = newOwner;
+
         emit OwnershipTransferred(oldOwner, newOwner);
     }
 
     function setMember(address user, bool value) external onlyAdmin {
         require(user != address(0), "Zero address");
+
         isMember[user] = value;
+
         emit MembershipChanged(msg.sender, user, isMember[user]);
     }
 
@@ -194,9 +196,9 @@ contract Farm {
 
         Field storage f = p.fields[fieldIndex];
         require(f.isPlanted, "Field is empty");
+
         uint256 harvestedSeedId = f.seedId;
         Seed storage s = seeds[f.seedId];
-
         uint256 completeAt = f.plantTime + s.growTime;
         uint256 spoilAt = completeAt + SPOIL_TIME;
 
@@ -215,14 +217,13 @@ contract Farm {
                     )
                 )
             );
-            uint256 mult = (h % 41) + 110;
+            uint256 mult = (h % 6) + 105;
             reward = (s.plantCost * mult) / 100;
         }
 
         f.isPlanted = false;
         f.plantTime = 0;
         f.seedId = 0;
-
         p.balance += reward;
 
         emit Harvest(msg.sender, fieldIndex, harvestedSeedId, reward);
@@ -234,6 +235,7 @@ contract Farm {
             p.unlockedFields < MAX_UNLOCKED_FIELDS,
             "You already have all fields"
         );
+
         uint256 price = fieldPrice(p.unlockedFields);
         require(p.balance >= price, "Balance is too low");
 
@@ -245,6 +247,7 @@ contract Farm {
 
     function unlockSeed(uint256 seedId) external onlyStartedGameWithMembership {
         Player storage p = playerMap[msg.sender];
+
         require(seedId < seeds.length, "This seed does not exist");
         require(
             !unlockedSeeds[msg.sender][seedId],
