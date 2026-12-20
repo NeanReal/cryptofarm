@@ -49,7 +49,7 @@ anvil --version
 contracts/
     src/Farm.sol          # контракт Farm
     script/Deploy.s.sol   # скрипт деплоя
-    test/Farm.t.sol       # тесты (26 штук)
+    test/Farm.t.sol       # тесты (33 теста)
     foundry.toml          # настройки Foundry
     lib/forge-std/        # библиотека для тестов
 ```
@@ -89,6 +89,8 @@ classDiagram
         +uint256 seedId
         +bool isPlanted
         +uint256 plantTime
+        +bool burned
+        +uint256 rewardMult
     }
     class Player {
         +bool gameStarted
@@ -112,6 +114,7 @@ classDiagram
 - `START_FEE = 1000 * CENT` — плата за вход, около $10.
 - `START_BALANCE = 200 * CENT` — стартовый баланс, около $2.
 - `SPOIL_TIME = 3600` (секунд)
+- `BURN_CHANCE_PERCENT = 10` — шанс сгорания урожая при посадке (10%).
 - `START_UNLOCKED_FIELDS = 2`
 - `MAX_UNLOCKED_FIELDS = 10`
 - `FIELD_BASE_COST = 50 * CENT` — цена первого дополнительного поля, около $0.50.
@@ -140,18 +143,21 @@ classDiagram
 - `deposit()` — только после старта игры, payable, требует `msg.value > 0`. Увеличивает баланс. Событие `Deposited`.
 - `withdraw(amount)` — только после старта игры. Проверяет, что `amount > 0`, `amount <= balance` и в контракте хватает ETH. Списывает баланс и отправляет ETH. Событие `Withdrawn`.
 - `fund()` — только админ, payable, пополняет контракт. Событие `Funded`.
-- `plant(fieldIndex, seedId)` — только после старта игры. Проверяет, что семя существует, поле открыто, семя открыто, поле свободно и хватает баланса. Списывает `plantCost`, записывает `seedId`, `isPlanted = true`, `plantTime = block.timestamp`. Событие `Planted`.
-- `harvest(fieldIndex)` — только после старта игры. Собрать можно, когда прошло `growTime` с момента посадки. Если уложиться в `SPOIL_TIME` после созревания, начисляется `plantCost * (105-110)%` (прибыль 5–10%), иначе награда 0. Поле очищается. Событие `Harvest`.
+- `plant(fieldIndex, seedId)` — только после старта игры. Проверяет, что семя существует, поле открыто, семя открыто, поле свободно и хватает баланса. Списывает `plantCost`, записывает `seedId`, `isPlanted = true`, `plantTime = block.timestamp`, а также псевдослучайные `burned` и `rewardMult`. Событие `Planted`.
+- `harvest(fieldIndex)` — только после старта игры. Собрать можно, когда прошло `growTime` с момента посадки. Если поле не сгорело и уложиться в `SPOIL_TIME` после созревания, начисляется `plantCost * rewardMult / 100` (множитель 105–110%, прибыль 5–10%), иначе награда 0. Поле очищается. Событие `Harvest(player, fieldIndex, seedId, burned, reward)`.
 - `buyField()` — только после старта игры. Цена следующего поля `fieldPrice(unlockedFields)`, списывает баланс и увеличивает `unlockedFields` на 1. Событие `FieldUnlocked`.
 - `unlockSeed(seedId)` — только после старта игры. Проверяет, что семя существует, ещё не открыто и хватает баланса. Списывает `unlockPrice`, открывает семя. Событие `SeedUnlocked`.
 - `fieldPrice(unlockedFields)` — цена поля: `50 * CENT * 1.5^(unlockedFields - 2)`.
-- `getPlayer(player)` — возвращает структуру `Player`.
+- `getPlayer(player)` — возвращает структуру `Player` (в каждом `Field` есть `seedId`, `isPlanted`, `plantTime`, `burned`, `rewardMult`).
 - `getBalance(player)` — возвращает внутренний баланс игрока.
 
-Награда в `harvest` считается псевдослучайно:
-`keccak256(block.prevrandao, block.timestamp, msg.sender) % 6 + 105` (от 105 до 110).
+Исход и множитель награды определяются в `plant` псевдослучайно:
+- `burnHash = keccak256(abi.encodePacked(block.prevrandao, block.timestamp, msg.sender, fieldIndex, seedId, "burn"))`, `burned = burnHash % 100 < BURN_CHANCE_PERCENT` (шанс сгорания 10%);
+- `rewardHash = keccak256(abi.encodePacked(block.prevrandao, block.timestamp, msg.sender, fieldIndex, seedId, "reward"))`, `rewardMult = 105 + rewardHash % 6` (от 105 до 110).
 
-Жизненный цикл поля: свободно -> посажено (растёт `growTime`) -> созрело (окно сбора `SPOIL_TIME`) -> собрано или увяло (награда 0).
+В `harvest` награда уже детерминирована: `plantCost * rewardMult / 100`, если поле не сгорело и сбор уложился в `SPOIL_TIME`, иначе 0. Для продакшена вместо `block.prevrandao` нужен оракул.
+
+Жизненный цикл поля: свободно -> посажено (растёт `growTime`, сохранены `burned` и `rewardMult`) -> созрело (окно сбора `SPOIL_TIME`) -> очищено после `harvest` (награда 0 при сгорании или увядании, иначе `plantCost * rewardMult / 100`).
 
 ### Скрипт деплоя
 
@@ -180,7 +186,7 @@ forge build
 forge test
 ```
 
-Должно быть `26 passed, 0 failed`.
+Должно быть `33 passed, 0 failed`.
 
 3. Задеплоить контракт от аккаунта #0:
 
