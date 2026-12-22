@@ -1,4 +1,4 @@
-# Crypto Ferm
+# Crypto Farm
 
 ## 1. Бизнес-логика приложения
 
