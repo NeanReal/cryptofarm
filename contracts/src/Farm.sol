@@ -7,7 +7,7 @@ contract Farm {
     uint256 public constant SPOIL_TIME = 3600;
     uint256 public constant BURN_CHANCE_PERCENT = 10;
     uint256 public constant START_UNLOCKED_FIELDS = 2;
-    uint256 public constant MAX_UNLOCKED_FIELDS = 10;
+    uint256 public constant MAX_UNLOCKED_FIELDS = 6;
     uint256 public constant FIELD_BASE_COST = 50 * CENT;
 
     struct Seed {
