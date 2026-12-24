@@ -297,22 +297,22 @@ contract Farm {
         }
     }
 
-    // function getSeeds() external view returns (Seed[] memory) {
-    //     return seeds;
-    // }
+    function getSeeds() external view returns (Seed[] memory) {
+        return seeds;
+    }
 
-    // function getUnlockedSeeds(
-    //     address player
-    // ) external view returns (bool[] memory) {
-    //     uint256 count = seeds.length;
-    //     bool[] memory result = new bool[](count);
+    function getUnlockedSeeds(
+        address player
+    ) external view returns (bool[] memory) {
+        uint256 count = seeds.length;
+        bool[] memory result = new bool[](count);
 
-    //     for (uint256 i = 0; i < count; ++i) {
-    //         result[i] = unlockedSeeds[player][i];
-    //     }
+        for (uint256 i = 0; i < count; ++i) {
+            result[i] = unlockedSeeds[player][i];
+        }
 
-    //     return result;
-    // }
+        return result;
+    }
 
     function getPlayer(address player) external view returns (Player memory) {
         return playerMap[player];
