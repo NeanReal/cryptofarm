@@ -1,11 +1,15 @@
 import './App.css'
 import logo from './assets/logo.png'
+import wheat from './assets/пшеница.png'
+import carrot from './assets/морковка.png'
+import beet from './assets/свекла.png'
+import corn from './assets/кукуруза.png'
 import lock from './assets/lock.png'
 import seed_wheat from './assets/семя_пшеницы.png'
 import seed_carrot from './assets/семя_морковки.png'
 import seed_beet from './assets/семя_свеклы.png'
 import seed_corn from './assets/семя_кукурузы.png'
-import { BrowserProvider, Contract, type Eip1193Provider } from 'ethers'
+import { BrowserProvider, Contract, formatEther, parseEther, type Eip1193Provider } from 'ethers'
 import farmAbi from './farmAbi.json'
 import { useRef, useState, useEffect } from 'react'
 
@@ -13,6 +17,9 @@ export default function App() {
     const [balance, setBalance] = useState(0n)
     const [unlockedFields, setUnlockedFields] = useState(0)
     const [walletAddress, setWalletAddress] = useState('')
+    const [entryAddress, setEntryAddress] = useState<string | null>(null)
+    const [entryFee, setEntryFee] = useState<bigint | null>(null)
+    const [isPayingEntry, setIsPayingEntry] = useState(false)
     const [walletError, setWalletError] = useState('')
     const [isHarvesting, setIsHarvesting] = useState(false)
     const [spoilMs, setSpoilMs] = useState(0)
@@ -23,14 +30,29 @@ export default function App() {
     const [selectedSeedId, setSelectedSeedId] = useState(0)
     const selectedSeed = seedCatalog.find(seed => seed.id === selectedSeedId)
     const seedImages = [seed_wheat, seed_carrot, seed_beet, seed_corn]
+    const plantImages = [wheat, carrot, beet, corn]
+    const seedDialogRef = useRef<HTMLDialogElement>(null)
+    const welcomeDialogRef = useRef<HTMLDialogElement>(null)
+    const balanceDialogRef = useRef<HTMLDialogElement>(null)
+    const [balanceAction, setBalanceAction] = useState<'deposit' | 'withdraw'>('deposit')
+    const seedNames = ['Пшеница', 'Морковь', 'Свёкла', 'Кукуруза']
+    const [selectedBedId, setSelectedBedId] = useState<number | null>(null)
+    const [fields, setFields] = useState<FarmField[]>([])
+    const [now, setNow] = useState(() => Date.now())
+    const farmRef = useRef<Contract | null>(null)
+    const entryFarmRef = useRef<Contract | null>(null)
+    const [nextFieldPrice, setNextFieldPrice] = useState(0n)
+    const hasPlantedFields = fields.some(field => field.isPlanted)
+    const [balanceAmount, setBalanceAmount] = useState('')
+    const [balanceError, setBalanceError] = useState('')
+    const [isBalancePending, setIsBalancePending] = useState(false)
+
 
     type FarmField = {
         seedId: bigint
         isPlanted: boolean
         plantTime: bigint
     }
-
-    const seedNames = ['Пшеница', 'Морковь', 'Свёкла', 'Кукуруза']
 
     type FarmSeed = {
         id: number
@@ -46,7 +68,7 @@ export default function App() {
         if (!farm || !walletAddress || unlockingSeedId !== null) return
 
         if (balance < seed.unlockPrice) {
-            setSeedError('Не хватает $SEED для открытия семян')
+            setSeedError('Не хватает ETH для открытия семян')
             return
         }
 
@@ -149,6 +171,24 @@ export default function App() {
         }
     }
 
+    async function payEntry() {
+        const farm = entryFarmRef.current
+        if (!farm || entryFee === null || isPayingEntry) return
+
+        setWalletError('')
+        setIsPayingEntry(true)
+
+        try {
+            const transaction = await farm.start({ value: entryFee })
+            await transaction.wait()
+            await connectWallet()
+        } catch (error) {
+            console.error('Ошибка оплаты входа', error)
+            setWalletError('Не удалось оплатить вход')
+        } finally {
+            setIsPayingEntry(false)
+        }
+    }
 
     async function connectWallet() {
         const { ethereum } = window as Window & { ethereum?: Eip1193Provider }
@@ -159,6 +199,8 @@ export default function App() {
         }
 
         setWalletError('')
+        setEntryAddress(null)
+        entryFarmRef.current = null
 
         try {
             setWalletAddress('')
@@ -176,17 +218,18 @@ export default function App() {
             const farm = new Contract(import.meta.env.VITE_FARM_ADDRESS, farmAbi, signer)
 
             const hasAccess = await farm.isMember(address)
-            if (!hasAccess) {
-                setWalletError('У этого кошелька нет доступа к ферме')
+            const player = await farm.getPlayer(address)
+
+            if (!player.gameStarted) {
+                setEntryFee(await farm.START_FEE())
+                setEntryAddress(address)
+                entryFarmRef.current = farm
                 return
             }
 
-            let player = await farm.getPlayer(address)
-
-            if (!player.gameStarted) {
-                const transaction = await farm.start()
-                await transaction.wait()
-                player = await farm.getPlayer(address)
+            if (!hasAccess) {
+                setWalletError('У этого кошелька больше нет доступа к ферме')
+                return
             }
 
             setBalance(player.balance)
@@ -217,21 +260,25 @@ export default function App() {
         }
     }
 
-    const seedDialogRef = useRef<HTMLDialogElement>(null)
-    const [selectedBedId, setSelectedBedId] = useState<number | null>(null)
-    const [fields, setFields] = useState<FarmField[]>([])
 
-    const [now, setNow] = useState(() => Date.now())
-    const farmRef = useRef<Contract | null>(null)
-    const [nextFieldPrice, setNextFieldPrice] = useState(0n)
+    useEffect(() => {
+        const dialog = welcomeDialogRef.current
+        if (!dialog) return
+
+        if (!walletAddress && !dialog.open) {
+            dialog.showModal()
+        }
+
+        if (walletAddress && dialog.open) {
+            dialog.close()
+        }
+    }, [walletAddress])
+
 
     function updateFields(nextFields: FarmField[]) {
         setFields(nextFields)
         setNow(Date.now())
     }
-
-
-    const hasPlantedFields = fields.some(field => field.isPlanted)
 
     useEffect(() => {
         if (!hasPlantedFields) return
@@ -240,6 +287,60 @@ export default function App() {
         return () => window.clearInterval(timer)
     }, [hasPlantedFields])
 
+    function openBalanceDialog(action: 'deposit' | 'withdraw') {
+        setBalanceAmount('')
+        setBalanceError('')
+        setBalanceAction(action)
+        balanceDialogRef.current?.showModal()
+    }
+
+    async function submitBalanceAction() {
+        const farm = farmRef.current
+        if (!farm || !walletAddress || isBalancePending) return
+
+        let amount: bigint
+
+        try {
+            amount = parseEther(balanceAmount.trim().replace(',', '.'))
+        } catch {
+            setBalanceError('Введи корректную сумму в ETH')
+            return
+        }
+
+        if (amount <= 0n) {
+            setBalanceError('Сумма должна быть больше нуля')
+            return
+        }
+
+        if (balanceAction === 'withdraw' && amount > balance) {
+            setBalanceError('На игровом балансе не хватает средств')
+            return
+        }
+
+        setBalanceError('')
+        setWalletError('')
+        setIsBalancePending(true)
+
+        try {
+            const transaction = balanceAction === 'deposit'
+                ? await farm.deposit({ value: amount })
+                : await farm.withdraw(amount)
+
+            await transaction.wait()
+            balanceDialogRef.current?.close()
+
+            try {
+                setBalance(await farm.getBalance(walletAddress))
+            } catch {
+                setWalletError('Операция прошла. Нажми на адрес кошелька, чтобы обновить баланс.')
+            }
+        } catch (error) {
+            console.error('Ошибка операции с балансом', error)
+            setBalanceError('Операция не подтверждена. Проверь статус в MetaMask.')
+        } finally {
+            setIsBalancePending(false)
+        }
+    }
 
     return (
         <>
@@ -249,14 +350,37 @@ export default function App() {
                     <span>CryptoFarm</span>
                 </div>
                 <div className="status">
-                    <strong>{walletAddress ? balance.toString() : '0'} $SEED</strong>
-                    <button type="button" className="wallet-button" onClick={connectWallet}>
+                    {walletAddress && (
+                        <>
+                            <div className="game-balance">
+                                <span>Игровой баланс</span>
+                                <strong>{formatEther(balance)} ETH</strong>
+                            </div>
+
+                            <div className="balance-actions">
+                                <button type="button" className="wallet-button" onClick={() => openBalanceDialog('deposit')}>
+                                    Пополнить
+                                </button>
+
+                                <button type="button" className="wallet-button" onClick={() => openBalanceDialog('withdraw')}>
+                                    Вывести
+                                </button>
+                            </div>
+                        </>
+                    )}
+
+                    <button
+                        type="button"
+                        className="wallet-button header-wallet"
+                        onClick={connectWallet}
+                        title={walletAddress || undefined}
+                    >
                         {walletAddress
-                            ? `${walletAddress.slice(0, 6)}…${walletAddress.slice(-4)}`
+                            ? walletAddress.slice(0, 6) + '…' + walletAddress.slice(-4)
                             : 'Кошелёк'}
                     </button>
 
-                    {walletError && <span role="alert">{walletError}</span>}
+                    {walletError && <p className="header-error" role="alert">{walletError}</p>}
                 </div>
             </header>
 
@@ -291,7 +415,7 @@ export default function App() {
                                                     onClick={toBuyField}
                                                     disabled={isBuyingField}
                                                 >
-                                                    {isBuyingField ? 'Открываем…' : `Открыть за ${nextFieldPrice} $SEED`}
+                                                    {isBuyingField ? 'Открываем…' : `Открыть за ${formatEther(nextFieldPrice)} ETH`}
                                                 </button>
                                             )}
                                         </div>
@@ -299,8 +423,9 @@ export default function App() {
                                 }
                                 const plantedAt = field?.isPlanted ? Number(field.plantTime) * 1000 : null
                                 const isPlanted = plantedAt !== null
-                                const plantedSeed = field?.isPlanted
-                                    ? seedCatalog[Number(field.seedId)]
+                                const plantedSeedId = field?.isPlanted ? Number(field.seedId) : undefined
+                                const plantedSeed = plantedSeedId !== undefined
+                                    ? seedCatalog[plantedSeedId]
                                     : undefined
                                 const growMs = Number(plantedSeed?.growTime ?? 0n) * 1000
 
@@ -309,9 +434,9 @@ export default function App() {
                                     : Math.max(0, Math.ceil((plantedAt + growMs - now) / 1000))
                                 const isReady = isPlanted && secondsLeft === 0
 
-                                const cropImage = isReady
-                                    ? logo
-                                    : field && seedImages[Number(field.seedId)]
+                                const cropImage = plantedSeedId !== undefined
+                                    ? (isReady ? plantImages : seedImages)[plantedSeedId]
+                                    : undefined
 
                                 const isSpoiled = plantedAt !== null && now >= plantedAt + growMs + spoilMs
 
@@ -338,10 +463,15 @@ export default function App() {
                                                 seedDialogRef.current?.showModal()
                                             }}
                                         >
-                                            {isPlanted && cropImage && (
-                                                <span className="harvest-row">
+                                            {cropImage && (
+                                                <span
+                                                    className={isReady ? 'harvest-row harvest-row--ripe' : 'harvest-row harvest-row--seeds'}
+                                                    data-seed-id={plantedSeedId}
+                                                >
                                                     {[1, 2, 3].map(id => (
-                                                        <img key={id} className="harvest" src={cropImage} alt="" />
+                                                        <span className="crop-slot" key={id}>
+                                                            <img className="harvest" src={cropImage} alt="" />
+                                                        </span>
                                                     ))}
                                                 </span>
                                             )}
@@ -366,10 +496,86 @@ export default function App() {
                 </section>
             </div>
 
-            <dialog className='seed-dialog' ref={seedDialogRef} >
-                <h2 className="seed-title">Что посадить?</h2>
+            <dialog className="seed-dialog wallet-dialog" ref={welcomeDialogRef} aria-labelledby="welcome-title">
+                <h2 className="seed-title" id="welcome-title">Вход в CryptoFarm</h2>
+
+                {entryAddress && entryFee !== null ? (
+                    <>
+                        <p className="dialog-description">Хочешь присоединиться к проекту?</p>
+                        <div className="dialog-balance">
+                            <span>Стоимость входа</span>
+                            <strong>{formatEther(entryFee)} ETH</strong>
+                        </div>
+                    </>
+                ) : (
+                    <p className="dialog-description">Подключи кошелёк, чтобы проверить доступ к ферме.</p>
+                )}
+
+                {walletError && <p className="dialog-error" role="alert">{walletError}</p>}
+
+                <div className="seed-actions">
+                    {entryAddress && entryFee !== null ? (
+                        <>
+                            <button type="button" className="cancel" onClick={connectWallet} disabled={isPayingEntry}>
+                                Проверить кошелёк
+                            </button>
+                            <button type="button" className="to_plant" onClick={payEntry} disabled={isPayingEntry}>
+                                {isPayingEntry ? 'Ждём подтверждение…' : 'Оплатить вход'}
+                            </button>
+                        </>
+                    ) : (
+                        <button type="button" className="to_plant" onClick={connectWallet} disabled={isPayingEntry}>
+                            Подключить кошелёк
+                        </button>
+                    )}
+                </div>
+            </dialog>
+
+            <dialog className="seed-dialog wallet-dialog" ref={balanceDialogRef} aria-labelledby="balance-title">
+                <h2 className="seed-title" id="balance-title">
+                    {balanceAction === 'deposit' ? 'Пополнить баланс' : 'Вывести средства'}
+                </h2>
+
+                <p className="dialog-description">
+                    {balanceAction === 'deposit'
+                        ? 'Тестовый ETH из кошелька зачислится на игровой баланс.'
+                        : 'Средства с игрового баланса поступят на подключённый кошелёк.'}
+                </p>
+
+                <div className="dialog-balance">
+                    <span>Игровой баланс</span>
+                    <strong>{formatEther(balance)} ETH</strong>
+                </div>
+
+                <label className="balance-amount">
+                    Сумма в ETH
+                    <input
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="0.001"
+                        value={balanceAmount}
+                        onChange={event => setBalanceAmount(event.target.value)}
+                        disabled={isBalancePending}
+                    />
+                </label>
+
+                {balanceError && <p className="dialog-error" role="alert">{balanceError}</p>}
+
+                <div className="seed-actions">
+                    <button type="button" className="cancel" onClick={() => balanceDialogRef.current?.close()} disabled={isBalancePending}>
+                        Закрыть
+                    </button>
+                    <button type="button" className="to_plant" onClick={submitBalanceAction} disabled={isBalancePending}>
+                        {isBalancePending ? 'Ждём подтверждение…' : balanceAction === 'deposit' ? 'Пополнить' : 'Вывести'}
+                    </button>
+                </div>
+            </dialog>
+
+            <dialog className="seed-dialog" ref={seedDialogRef} aria-labelledby="seed-title">
+                <h2 className="seed-title" id="seed-title">Что посадить?</h2>
                 <p className="seed-subtitle">Поле {selectedBedId}</p>
-                <aside className="seed-catalog">
+
+                <div className="seed-catalog">
                     <ul>
                         {seedCatalog.map(seed => (
                             <li key={seed.id}>
@@ -378,44 +584,43 @@ export default function App() {
                                 {seed.isUnlocked ? (
                                     <button
                                         type="button"
+                                        className="seed-choice"
                                         aria-pressed={selectedSeedId === seed.id}
                                         onClick={() => setSelectedSeedId(seed.id)}
                                     >
-                                        {selectedSeedId === seed.id ? 'Выбрано' : 'Выбрать'}
-                                        {' · '}{seed.plantCost.toString()} $SEED
+                                        <span>{selectedSeedId === seed.id ? 'Выбрано' : 'Выбрать'}</span>
+                                        <span className="seed-price">{formatEther(seed.plantCost)} ETH</span>
                                     </button>
                                 ) : (
                                     <button
                                         type="button"
-                                        className="unlock-label"
+                                        className="seed-choice seed-choice-locked"
                                         disabled={unlockingSeedId !== null}
                                         onClick={() => toUnlockSeed(seed)}
                                     >
-                                        {unlockingSeedId === seed.id
-                                            ? 'Открываем…'
-                                            : `Открыть за ${seed.unlockPrice} $SEED`}
+                                        <span>{unlockingSeedId === seed.id ? 'Открываем…' : 'Открыть'}</span>
+                                        <span className="seed-price">{formatEther(seed.unlockPrice)} ETH</span>
                                     </button>
                                 )}
                             </li>
                         ))}
                     </ul>
-                    {seedError && <p role="alert">{seedError}</p>}
-                </aside>
+
+                    {seedError && <p className="dialog-error" role="alert">{seedError}</p>}
+                </div>
+
                 <div className="seed-actions">
-                    <button className='to_plant'
+                    <button type="button" className="cancel" onClick={() => seedDialogRef.current?.close()}>
+                        Отмена
+                    </button>
+                    <button
+                        type="button"
+                        className="to_plant"
                         disabled={!selectedSeed?.isUnlocked || unlockingSeedId !== null}
-                        type='button'
                         onClick={toPlant}
                     >
-                        Посадить</button>
-
-                    <button
-                        className="cancel"
-                        type="button"
-                        onClick={() => seedDialogRef.current?.close()}
-                    >
-                        0тмена</button>
-
+                        Посадить
+                    </button>
                 </div>
             </dialog>
         </>
