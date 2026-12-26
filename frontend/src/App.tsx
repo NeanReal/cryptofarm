@@ -9,9 +9,20 @@ import seed_wheat from './assets/семя_пшеницы.png'
 import seed_carrot from './assets/семя_морковки.png'
 import seed_beet from './assets/семя_свеклы.png'
 import seed_corn from './assets/семя_кукурузы.png'
-import { BrowserProvider, Contract, formatEther, parseEther, type Eip1193Provider } from 'ethers'
+import { BrowserProvider, Contract, EventLog, formatEther, parseEther, type ContractTransactionReceipt, type Eip1193Provider } from 'ethers'
 import farmAbi from './farmAbi.json'
 import { useRef, useState, useEffect } from 'react'
+
+function formatGrowTime(secondsLeft: number) {
+    const hours = Math.floor(secondsLeft / 3600) % 24
+    const minutes = Math.floor(secondsLeft / 60) % 60
+    const seconds = secondsLeft % 60
+    const clock = [hours, minutes, seconds]
+        .map(value => String(value).padStart(2, '0'))
+        .join(':')
+
+    return `${clock}`
+}
 
 export default function App() {
     const [balance, setBalance] = useState(0n)
@@ -22,6 +33,7 @@ export default function App() {
     const [isPayingEntry, setIsPayingEntry] = useState(false)
     const [walletError, setWalletError] = useState('')
     const [isHarvesting, setIsHarvesting] = useState(false)
+    const [burnedField, setBurnedField] = useState<number | null>(null)
     const [spoilMs, setSpoilMs] = useState(0)
     const [isBuyingField, setIsBuyingField] = useState(false)
     const [seedCatalog, setSeedCatalog] = useState<FarmSeed[]>([])
@@ -34,6 +46,7 @@ export default function App() {
     const seedDialogRef = useRef<HTMLDialogElement>(null)
     const welcomeDialogRef = useRef<HTMLDialogElement>(null)
     const balanceDialogRef = useRef<HTMLDialogElement>(null)
+    const rulesDialogRef = useRef<HTMLDialogElement>(null)
     const [balanceAction, setBalanceAction] = useState<'deposit' | 'withdraw'>('deposit')
     const seedNames = ['Пшеница', 'Морковь', 'Свёкла', 'Кукуруза']
     const [selectedBedId, setSelectedBedId] = useState<number | null>(null)
@@ -155,17 +168,35 @@ export default function App() {
         if (!farm || !walletAddress || isHarvesting) return
 
         setWalletError('')
+        setBurnedField(null)
         setIsHarvesting(true)
 
         try {
             const transaction = await farm.harvest(fieldIndex)
-            await transaction.wait()
+            const receipt: ContractTransactionReceipt = await transaction.wait()
+            if (farmRef.current !== farm) return
 
-            const player = await farm.getPlayer(walletAddress)
-            setBalance(player.balance)
-            updateFields(player.fields)
+            const burned = receipt.logs.some(log =>
+                log instanceof EventLog &&
+                log.eventName === 'Harvest' &&
+                log.args.fieldIndex === BigInt(fieldIndex) &&
+                log.args.burned === true &&
+                log.args.reward === 0n
+            )
+            if (burned) setBurnedField(fieldIndex + 1)
+
+            try {
+                const player = await farm.getPlayer(walletAddress)
+                if (farmRef.current !== farm) return
+                setBalance(player.balance)
+                updateFields(player.fields)
+            } catch {
+                if (farmRef.current === farm) {
+                    setWalletError('Урожай собран. Нажми на адрес кошелька, чтобы обновить ферму.')
+                }
+            }
         } catch {
-            setWalletError('Не удалось собрать урожай')
+            if (farmRef.current === farm) setWalletError('Не удалось собрать урожай')
         } finally {
             setIsHarvesting(false)
         }
@@ -199,6 +230,7 @@ export default function App() {
         }
 
         setWalletError('')
+        setBurnedField(null)
         setEntryAddress(null)
         entryFarmRef.current = null
 
@@ -260,7 +292,6 @@ export default function App() {
         }
     }
 
-
     useEffect(() => {
         const dialog = welcomeDialogRef.current
         if (!dialog) return
@@ -286,6 +317,10 @@ export default function App() {
         const timer = window.setInterval(() => setNow(Date.now()), 1000)
         return () => window.clearInterval(timer)
     }, [hasPlantedFields])
+
+    function openRulesDialog() {
+        rulesDialogRef.current?.showModal()
+    }
 
     function openBalanceDialog(action: 'deposit' | 'withdraw') {
         setBalanceAmount('')
@@ -384,6 +419,15 @@ export default function App() {
                 </div>
             </header>
 
+            {burnedField !== null && (
+                <div className="harvest-notice">
+                    <span role="status">Урожай на поле {burnedField} сгорел. Награда не начислена (0 ETH).</span>
+                    <button type="button" className="cancel" onClick={() => setBurnedField(null)}>
+                        Понятно
+                    </button>
+                </div>
+            )}
+
             <div className="main">
                 <section className="farm">
                     <div className="heading">
@@ -442,12 +486,17 @@ export default function App() {
 
                                 return (
                                     <div className="field" key={fieldIndex}>
-                                        <div className="field-top">
+                                        {isPlanted && !isReady ? (
+                                            <span
+                                                className="field-timer"
+                                                role="timer"
+                                                aria-label={`До созревания на поле ${fieldNumber}`}
+                                            >
+                                                {formatGrowTime(secondsLeft)}
+                                            </span>
+                                        ) : (
                                             <span>Поле {fieldNumber}</span>
-                                            {isPlanted && !isReady && (
-                                                <span className="field-timer">{secondsLeft} сек</span>
-                                            )}
-                                        </div>
+                                        )}
 
                                         <button
                                             type="button"
@@ -470,7 +519,11 @@ export default function App() {
                                                 >
                                                     {[1, 2, 3].map(id => (
                                                         <span className="crop-slot" key={id}>
-                                                            <img className="harvest" src={cropImage} alt="" />
+                                                            <img
+                                                                className={isSpoiled ? 'harvest harvest-wilted' : 'harvest'}
+                                                                src={cropImage}
+                                                                alt=""
+                                                            />
                                                         </span>
                                                     ))}
                                                 </span>
@@ -495,6 +548,10 @@ export default function App() {
                     </div>
                 </section>
             </div>
+
+            <button type="button" className="wallet-button rules-button" aria-haspopup="dialog" onClick={openRulesDialog}>
+                Правила
+            </button>
 
             <dialog className="seed-dialog wallet-dialog" ref={welcomeDialogRef} aria-labelledby="welcome-title">
                 <h2 className="seed-title" id="welcome-title">Вход в CryptoFarm</h2>
@@ -528,7 +585,28 @@ export default function App() {
                             Подключить кошелёк
                         </button>
                     )}
+                    <button type="button" className="cancel" aria-haspopup="dialog" onClick={openRulesDialog}>
+                        Правила
+                    </button>
                 </div>
+            </dialog>
+
+            <dialog
+                className="seed-dialog wallet-dialog"
+                ref={rulesDialogRef}
+                aria-labelledby="rules-title"
+                aria-describedby="rules-description"
+            >
+                <h2 className="seed-title" id="rules-title">Правила игры</h2>
+                <p className="dialog-description" id="rules-description">
+                    Посади семена на свободной грядке и дождись созревания.
+                    Собери урожай, пока он не увял.
+                    Сгоревший или увядший урожай не даёт награды.
+                    Новые поля и сорта открываются за игровой ETH.
+                </p>
+                <form method="dialog" className="seed-actions">
+                    <button className="cancel" type="submit">Понятно</button>
+                </form>
             </dialog>
 
             <dialog className="seed-dialog wallet-dialog" ref={balanceDialogRef} aria-labelledby="balance-title">
