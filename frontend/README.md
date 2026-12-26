@@ -1,32 +1,28 @@
-# React + TypeScript + Vite
+# Фронтенд CryptoFarm
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+## Что установить
 
-Currently, two official plugins are available:
+- [Node.js 24 LTS](https://nodejs.org/en/download) с npm.
+- Для входа в игру нужны расширение [MetaMask](https://metamask.com/download) и Foundry. Установка Foundry описана в [README контрактов](../contracts/README.md#что-установить).
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Подключение к локальной сети
 
-## React Compiler
+Запусти Anvil и разверни контракт Farm по [инструкции](../contracts/README.md#сборка-тесты-и-запуск). Оставь Anvil запущенным. В файле `frontend/.env` укажи полный адрес из строки `Deployed at`.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```dotenv
+VITE_FARM_ADDRESS=0x...
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+В MetaMask добавь сеть Anvil с RPC `http://127.0.0.1:8545` и Chain ID `31337`. Для игры используй тестовый аккаунт Anvil.
+
+## Запуск фронтенда
+
+Из корня репозитория выполни команды.
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+Открой адрес, который покажет Vite. Обычно это [http://localhost:5173](http://localhost:5173). В игре нажми «Подключить кошелёк». После изменения `.env` перезапусти `npm run dev`.
