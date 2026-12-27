@@ -93,11 +93,11 @@ classDiagram
         +bool gameStarted
         +uint256 balance
         +uint256 unlockedFields
-        +Field[10] fields
+        +Field[6] fields
     }
     Farm "1" *-- "*" Seed : seeds
     Farm "1" *-- "*" Player : playerMap
-    Player "1" *-- "10" Field : fields
+    Player "1" *-- "6" Field : fields
 ```
 
 - `playerMap` — приватный mapping `address => Player`, читается через `getPlayer`.
@@ -113,7 +113,7 @@ classDiagram
 - `SPOIL_TIME = 3600` (секунд)
 - `BURN_CHANCE_PERCENT = 10` — шанс сгорания урожая при посадке (10%).
 - `START_UNLOCKED_FIELDS = 2`
-- `MAX_UNLOCKED_FIELDS = 10`
+- `MAX_UNLOCKED_FIELDS = 6`
 - `FIELD_BASE_COST = 50 * CENT` — цена первого дополнительного поля, около $0.50.
 
 ### Семена
