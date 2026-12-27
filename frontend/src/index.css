@@ -1,4 +1,11 @@
+@font-face {
+    font-family: 'Upheaval Pro';
+    src: url('/fonts/UpheavalPro.ttf') format('truetype');
+    font-display: swap;
+}
+
 body {
     margin: 0;
     background-color: #fff9eb;
+    font-family: 'Upheaval Pro', sans-serif;
 }
