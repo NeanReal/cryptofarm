@@ -156,7 +156,8 @@ classDiagram
 
 Жизненный цикл поля: свободно -> посажено (растёт `growTime`, сохранены `burned` и `rewardMult`) -> созрело (окно сбора `SPOIL_TIME`) -> очищено после `harvest` (награда 0 при сгорании или увядании, иначе `plantCost * rewardMult / 100`).
 
-## 4. Порядок сборки, запуска и тестирования.
+### 4. Порядок сборки, запуска и тестирования.
+# Backend
 ### Что установить
 
 Для запуска нужен только Foundry (`forge`, `cast`, `anvil`, `chisel`).
@@ -243,3 +244,56 @@ cast call 0x5FbDB2315678afecb367f032d93F642f64180aa3 "START_FEE()(uint256)" --rp
 `admin` должен быть `0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266`, `START_FEE` — `6440000000000000`.
 
 5. Остановить Anvil: `Ctrl+C`. После перезапуска состояние сбрасывается, контракт нужно деплоить заново.
+
+# Frontend
+
+## Установка
+
+Установите [MetaMask](https://metamask.com/download). Затем установите Node.js с npm.
+
+### Windows · PowerShell
+
+```powershell
+winget install --id OpenJS.NodeJS.LTS --exact
+```
+
+После установки откройте новый PowerShell.
+
+### macOS · Homebrew
+
+```bash
+brew install node@24
+export PATH="$(brew --prefix node@24)/bin:$PATH"
+```
+
+Выполните команду `export` в терминале, из которого будите запускать фронтенд. Без Homebrew можно скачать [установщик Node.js LTS](https://nodejs.org/en/download).
+
+## Запуск
+
+### Терминал 1 · Anvil
+
+Оставьте Anvil запущенным.
+
+### Терминал 2 · Деплой контракта
+
+```bash
+cd contracts
+forge script script/Deploy.s.sol:Deploy --rpc-url http://127.0.0.1:8545 --sender 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266 --unlocked --broadcast
+```
+
+Создайте `frontend/.env` и подставьте полный адрес из строки `Deployed at` вместо `0x...`.
+
+```dotenv
+VITE_FARM_ADDRESS=0x...
+```
+
+### Терминал 3 · Фронтенд
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+Откройте адрес из терминала. Обычно это [http://localhost:5173](http://localhost:5173). В MetaMask добавьте сеть `Anvil` с RPC `http://127.0.0.1:8545`, Chain ID `31337` и валютой `ETH`. Импортируйте тестовый аккаунт из вывода Anvil и нажмите «Подключить кошелёк» в игре.
+
